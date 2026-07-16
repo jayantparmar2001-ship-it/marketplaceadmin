@@ -91,16 +91,6 @@ export default function AdminDashboardScreen({ route, navigation }) {
               );
             })}
           </ScrollView>
-
-          {/* Bottom Back Button */}
-          <View style={styles.sidebarFooter}>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('MainTabs', { screen: 'Profile' })}
-              style={styles.backBtn}
-            >
-              <Text style={styles.backIcon}>← Back to App</Text>
-            </TouchableOpacity>
-          </View>
         </View>
 
         {/* ================= RIGHT CONTENT AREA ================= */}

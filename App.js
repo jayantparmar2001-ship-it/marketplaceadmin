@@ -32,31 +32,7 @@ import { AppProvider, useApp } from './src/context/AppContext';
 import { COLORS, RADIUS } from './src/components/theme';
 import LogoLoader from './src/components/LogoLoader';
 
-// Onboarding
-import OnboardingScreen from './src/screens/onboarding/OnboardingScreen';
-import LoginScreen from './src/screens/onboarding/LoginScreen';
-
-// Tabs
-import HomeScreen from './src/screens/tabs/HomeScreen';
-import BookingsScreen from './src/screens/tabs/BookingsScreen';
-import ProfileScreen from './src/screens/tabs/ProfileScreen';
-import SavedAddressesScreen from './src/screens/tabs/SavedAddressesScreen';
-import GharSevaWalletScreen from './src/screens/tabs/GharSevaWalletScreen';
-import ClaimGiftCardScreen from './src/screens/tabs/ClaimGiftCardScreen';
-import AboutUsScreen from './src/screens/tabs/AboutUsScreen';
-import TermsOfServicesScreen from './src/screens/tabs/TermsOfServicesScreen';
-import PrivacyPolicyScreen from './src/screens/tabs/PrivacyPolicyScreen';
-
-// Booking Flow
-import ServiceOptionsScreen from './src/screens/booking/ServiceOptionsScreen';
-import BookingFlowScreen from './src/screens/booking/BookingFlowScreen';
-import SearchingProScreen from './src/screens/booking/SearchingProScreen';
-import PaymentScreen from './src/screens/booking/PaymentScreen';
-import BookingConfirmedScreen from './src/screens/booking/BookingConfirmedScreen';
-import OTPVerificationScreen from './src/screens/booking/OTPVerificationScreen';
-
-// Chat
-import ChatScreen from './src/screens/chat/ChatScreen';
+// Admin App exclusively
 
 // Admin
 import AdminLoginScreen from './src/screens/admin/AdminLoginScreen';
@@ -64,73 +40,10 @@ import AdminDashboardScreen from './src/screens/admin/AdminDashboardScreen';
 import CreateCategoryScreen from './src/screens/admin/CreateCategoryScreen';
 import CreateServiceScreen from './src/screens/admin/CreateServiceScreen';
 
-// Provider
-import ProviderDashboardScreen from './src/screens/provider/ProviderDashboardScreen';
-
-// Tracking
-import TrackingScreen from './src/screens/tracking/TrackingScreen';
+// No provider or tracking
 
 const Stack = createNativeStackNavigator();
-const Tab = createBottomTabNavigator();
-
-function TabIcon({ emoji, label, focused, badgeCount }) {
-  return (
-    <View style={{ alignItems: 'center', paddingTop: 4 }}>
-      <View style={{ position: 'relative' }}>
-        <Text style={{ fontSize: focused ? 24 : 22, opacity: focused ? 1 : 0.5 }}>{emoji}</Text>
-        {badgeCount > 0 && (
-          <View style={{
-            position: 'absolute', top: -4, right: -8,
-            backgroundColor: COLORS.danger, borderRadius: 8,
-            minWidth: 16, height: 16, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,
-          }}>
-            <Text style={{ color: '#fff', fontSize: 9, fontWeight: '900' }}>{badgeCount}</Text>
-          </View>
-        )}
-      </View>
-      <Text style={{ fontSize: 10, color: focused ? COLORS.primary : COLORS.textMuted, fontWeight: focused ? '800' : '500', marginTop: 2 }}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-function MainTabs() {
-  const { getUpcomingBookings } = useApp();
-  const upcomingCount = getUpcomingBookings().length;
-
-  return (
-    <Tab.Navigator
-      backBehavior="initialRoute"
-      screenOptions={{
-        headerShown: false,
-        tabBarShowLabel: false,
-        tabBarStyle: {
-          backgroundColor: COLORS.bg,
-          borderTopColor: COLORS.border,
-          height: 72,
-          paddingBottom: 8,
-          paddingTop: 4,
-        },
-      }}>
-      <Tab.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabIcon emoji="🏠" label="Home" focused={focused} /> }}
-      />
-      <Tab.Screen
-        name="Bookings"
-        component={BookingsScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabIcon emoji="📋" label="Bookings" focused={focused} badgeCount={upcomingCount} /> }}
-      />
-      <Tab.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabIcon emoji="👤" label="Profile" focused={focused} /> }}
-      />
-    </Tab.Navigator>
-  );
-}
+// No tabs needed
 
 import * as Linking from 'expo-linking';
 
@@ -138,23 +51,6 @@ const linking = {
   prefixes: [Linking.createURL('/'), 'http://localhost:8082', 'http://localhost:8081'],
   config: {
     screens: {
-      Onboarding: 'onboarding',
-      Login: 'login',
-      OTPVerification: 'verify-otp',
-      MainTabs: {
-        path: '',
-        screens: {
-          Home: '',
-          Bookings: 'bookings',
-          Profile: 'profile',
-        },
-      },
-      ServiceOptions: 'service/:categoryId',
-      BookingFlow: 'book',
-      BookingConfirmed: 'booking-confirmed',
-      ActiveBooking: 'active-booking',
-      Chat: 'chat',
-      SavedAddresses: 'profile/addresses',
       AdminLogin: 'admin/login',
       AdminDashboard: 'admin',
       CreateCategory: 'admin/category/new',
@@ -180,63 +76,10 @@ function AppNavigator() {
   return (
     <NavigationContainer linking={linking}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-        
-        {role === 'admin' && (
-          <>
-            <Stack.Screen name="AdminLogin" component={AdminLoginScreen} />
-            <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
-            <Stack.Screen name="CreateCategory" component={CreateCategoryScreen} />
-            <Stack.Screen name="CreateService" component={CreateServiceScreen} />
-          </>
-        )}
-
-        {role === 'provider' && (
-          <>
-            {!currentUser ? (
-              <>
-                <Stack.Screen name="Login" component={LoginScreen} />
-                <Stack.Screen name="OTPVerification" component={OTPVerificationScreen} options={{ animation: 'slide_from_bottom' }} />
-              </>
-            ) : (
-              <Stack.Screen name="ProviderDashboard" component={ProviderDashboardScreen} options={{ animation: 'fade' }} />
-            )}
-          </>
-        )}
-
-        {role === 'user' && (
-          <>
-            {!currentUser ? (
-              !onboarded ? (
-                <Stack.Screen name="Onboarding">
-                  {() => <OnboardingScreen onDone={() => setOnboarded(true)} />}
-                </Stack.Screen>
-              ) : (
-                <>
-                  <Stack.Screen name="Login" component={LoginScreen} />
-                  <Stack.Screen name="OTPVerification" component={OTPVerificationScreen} options={{ animation: 'slide_from_bottom' }} />
-                </>
-              )
-            ) : (
-              <>
-                <Stack.Screen name="MainTabs" component={MainTabs} options={{ animation: 'fade' }} />
-                <Stack.Screen name="ServiceOptions" component={ServiceOptionsScreen} />
-                <Stack.Screen name="BookingFlow" component={BookingFlowScreen} />
-                <Stack.Screen name="SearchingPro" component={SearchingProScreen} options={{ animation: 'fade' }} />
-                <Stack.Screen name="PaymentScreen" component={PaymentScreen} options={{ animation: 'slide_from_bottom' }} />
-                <Stack.Screen name="BookingConfirmed" component={BookingConfirmedScreen} options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
-                <Stack.Screen name="ActiveBooking" component={BookingConfirmedScreen} />
-                <Stack.Screen name="Chat" component={ChatScreen} options={{ animation: 'slide_from_bottom' }} />
-                <Stack.Screen name="TrackingScreen" component={TrackingScreen} options={{ animation: 'slide_from_bottom' }} />
-                <Stack.Screen name="SavedAddresses" component={SavedAddressesScreen} />
-                <Stack.Screen name="GharSevaWallet" component={GharSevaWalletScreen} />
-                <Stack.Screen name="ClaimGiftCard" component={ClaimGiftCardScreen} />
-                <Stack.Screen name="AboutUs" component={AboutUsScreen} />
-                <Stack.Screen name="TermsOfServices" component={TermsOfServicesScreen} />
-                <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
-              </>
-            )}
-          </>
-        )}
+        <Stack.Screen name="AdminLogin" component={AdminLoginScreen} />
+        <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
+        <Stack.Screen name="CreateCategory" component={CreateCategoryScreen} />
+        <Stack.Screen name="CreateService" component={CreateServiceScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
