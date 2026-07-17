@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity,
-  Alert, ScrollView, ActivityIndicator, Modal
+  Alert as RNAlert, ScrollView, ActivityIndicator, Modal, Platform
 } from 'react-native';
 import { useApp } from '../../../context/AppContext';
 import { ADMIN_COLORS, SPACING, RADIUS, SHADOW } from '../../../components/theme';
@@ -20,6 +20,19 @@ export default function ProsTab() {
   const [tab, setTab] = useState('all'); // 'all' | 'pending'
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+
+  const [confirmDialog, setConfirmDialog] = useState(null);
+
+  // Override Alert for this screen
+  const Alert = {
+    alert: (title, message, buttons) => {
+      if (Platform.OS === 'web') {
+        setConfirmDialog({ title, message, buttons });
+      } else {
+        RNAlert.alert(title, message, buttons);
+      }
+    }
+  };
 
   // Mapping manager state
   const [mappingModalVisible, setMappingModalVisible] = useState(false);
@@ -518,6 +531,57 @@ export default function ProsTab() {
           </View>
         </View>
       </Modal>
+
+      {/* ================= CUSTOM CONFIRMATION MODAL ================= */}
+      {confirmDialog && (
+        <Modal
+          visible={!!confirmDialog}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setConfirmDialog(null)}
+        >
+          <View style={styles.confirmOverlay}>
+            <View style={styles.confirmContent}>
+              <Text style={styles.confirmTitle}>{confirmDialog.title || 'Confirmation'}</Text>
+              <Text style={styles.confirmMessage}>{confirmDialog.message}</Text>
+              <View style={styles.confirmActions}>
+                {confirmDialog.buttons && confirmDialog.buttons.length > 0 ? (
+                  confirmDialog.buttons.map((btn, index) => (
+                    <TouchableOpacity
+                      key={index}
+                      style={[
+                        styles.confirmBtn,
+                        btn.style === 'destructive' ? styles.confirmBtnDestructive :
+                        (btn.text === 'Cancel' || btn.style === 'cancel') ? styles.confirmBtnCancel :
+                        styles.confirmBtnPrimary
+                      ]}
+                      onPress={() => {
+                        setConfirmDialog(null);
+                        if (btn.onPress) btn.onPress();
+                      }}
+                    >
+                      <Text style={[
+                        styles.confirmBtnText,
+                        (btn.text === 'Cancel' || btn.style === 'cancel') ? styles.confirmBtnTextCancel :
+                        styles.confirmBtnTextPrimary
+                      ]}>
+                        {btn.text}
+                      </Text>
+                    </TouchableOpacity>
+                  ))
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.confirmBtn, styles.confirmBtnPrimary]}
+                    onPress={() => setConfirmDialog(null)}
+                  >
+                    <Text style={[styles.confirmBtnText, styles.confirmBtnTextPrimary]}>OK</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -918,5 +982,68 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
     fontSize: 14,
+  },
+  confirmOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10000,
+  },
+  confirmContent: {
+    backgroundColor: '#ffffff',
+    borderRadius: RADIUS.md || 12,
+    padding: 24,
+    width: 380,
+    maxWidth: '90%',
+    ...SHADOW.md,
+    borderWidth: 1,
+    borderColor: ADMIN_COLORS.border || '#e2e8f0',
+  },
+  confirmTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: ADMIN_COLORS.textPrimary || '#0f172a',
+    marginBottom: 8,
+  },
+  confirmMessage: {
+    fontSize: 14,
+    color: ADMIN_COLORS.textSecondary || '#475569',
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  confirmBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: RADIUS.sm || 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 80,
+  },
+  confirmBtnPrimary: {
+    backgroundColor: ADMIN_COLORS.primary || '#4f46e5',
+  },
+  confirmBtnDestructive: {
+    backgroundColor: ADMIN_COLORS.danger || '#f43f5e',
+  },
+  confirmBtnCancel: {
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  confirmBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  confirmBtnTextPrimary: {
+    color: '#ffffff',
+  },
+  confirmBtnTextCancel: {
+    color: '#475569',
   },
 });
