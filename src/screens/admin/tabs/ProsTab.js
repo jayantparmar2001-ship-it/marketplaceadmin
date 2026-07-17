@@ -168,13 +168,13 @@ export default function ProsTab() {
   };
 
   // ===== CATEGORY MAPPING LOGIC =====
-  const toggleMapping = async (categoryName, subcategoryName) => {
+  const toggleMapping = async (categoryId, serviceItemId) => {
     if (!selectedPro) return;
     setMappingActionLoading(true);
 
     const existingMapping = selectedPro.categoryMappings?.find(
-      m => m.category === categoryName && 
-      (subcategoryName ? m.subcategory === subcategoryName : !m.subcategory)
+      m => String(m.categoryId) === String(categoryId) && 
+      (serviceItemId ? String(m.serviceItemId) === String(serviceItemId) : !m.serviceItemId)
     );
 
     try {
@@ -186,7 +186,7 @@ export default function ProsTab() {
         }
       } else {
         // Add mapping
-        const res = await addCategoryMapping(selectedPro.id, categoryName, subcategoryName);
+        const res = await addCategoryMapping(selectedPro.id, categoryId, serviceItemId);
         if (!res.success) {
           Alert.alert('Error', res.error || 'Failed to add mapping');
         }
@@ -443,7 +443,7 @@ export default function ProsTab() {
               {categories.map((category) => {
                 // Check if the entire category itself is mapped (subcategory is null/empty)
                 const isCategoryMapped = selectedPro?.categoryMappings?.some(
-                  m => m.category === category.name && !m.subcategory
+                  m => String(m.categoryId) === String(category.id) && !m.serviceItemId
                 );
 
                 return (
@@ -453,7 +453,7 @@ export default function ProsTab() {
                         styles.categoryHeader,
                         isCategoryMapped && styles.categoryHeaderActive
                       ]}
-                      onPress={() => toggleMapping(category.name, null)}
+                      onPress={() => toggleMapping(category.id, null)}
                     >
                       <View style={[
                         styles.checkbox,
@@ -473,7 +473,7 @@ export default function ProsTab() {
                       {category.services && category.services.length > 0 ? (
                         category.services.map((sub) => {
                           const isMapped = selectedPro?.categoryMappings?.some(
-                            m => m.category === category.name && m.subcategory === sub.name
+                            m => String(m.categoryId) === String(category.id) && String(m.serviceItemId) === String(sub.id)
                           );
 
                           return (
@@ -483,7 +483,7 @@ export default function ProsTab() {
                                 styles.checkboxRow,
                                 isMapped && styles.checkboxRowActive
                               ]}
-                              onPress={() => toggleMapping(category.name, sub.name)}
+                              onPress={() => toggleMapping(category.id, sub.id)}
                             >
                               <View style={[
                                 styles.checkbox,

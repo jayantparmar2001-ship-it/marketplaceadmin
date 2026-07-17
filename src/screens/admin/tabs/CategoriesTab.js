@@ -1,17 +1,47 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Image, Switch, Alert, Modal, TextInput, ActivityIndicator, Platform
+  Image, Switch, Alert as RNAlert, Modal, TextInput, ActivityIndicator, Platform
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp } from '../../../context/AppContext';
 import { ADMIN_COLORS, SPACING, RADIUS, SHADOW } from '../../../components/theme';
 import { API_BASE_URL } from '../../../config/env';
 
+const Alert = {
+  alert: (title, message) => {
+    if (Platform.OS === 'web') {
+      window.alert(title ? `${title}: ${message}` : message);
+    } else {
+      RNAlert.alert(title, message);
+    }
+  }
+};
+
 export default function CategoriesTab({ navigation, confirmDeleteCategory, confirmDeleteService }) {
   const { categories = [], fetchCategories } = useApp();
   const [localCategories, setLocalCategories] = useState(categories);
   const [expandedCatId, setExpandedCatId] = useState(null);
+  const [uiError, setUiError] = useState(null);
+
+  useEffect(() => {
+    if (uiError) {
+      const timer = setTimeout(() => {
+        setUiError(null);
+      }, 6000);
+      return () => clearTimeout(timer);
+    }
+  }, [uiError]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const handleError = (event) => {
+        setUiError(`JS Crash: ${event.message}`);
+      };
+      window.addEventListener('error', handleError);
+      return () => window.removeEventListener('error', handleError);
+    }
+  }, []);
 
   // Loading indicator states for inline toggles
   const [togglingCatId, setTogglingCatId] = useState(null);
@@ -140,6 +170,7 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
   };
 
   const handleOpenCatModal = (cat = null) => {
+    setUiError(null);
     setCatSelectedImage(null);
     setClearCatImage(false);
     if (cat) {
@@ -170,6 +201,7 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
   };
 
   const handleOpenSrvModal = (srv = null, catId = null) => {
+    setUiError(null);
     setSrvSelectedImages([]);
     if (srv) {
       setSrvEditTarget(srv);
@@ -232,12 +264,21 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
         body: data
       });
 
-      if (!response.ok) throw new Error(isEdit ? 'Failed to update category' : 'Failed to create category');
+      if (!response.ok) {
+        let errorMsg = isEdit ? 'Failed to update category' : 'Failed to create category';
+        try {
+          const errData = await response.json();
+          if (errData && errData.message) {
+            errorMsg = errData.message;
+          }
+        } catch (jsonErr) {}
+        throw new Error(errorMsg);
+      }
       
       await fetchCategories(true);
       setCatModalVisible(false);
     } catch (e) {
-      Alert.alert('Error', e.message);
+      setUiError(e.message);
     } finally {
       setCatLoading(false);
     }
@@ -280,12 +321,21 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
         body: data
       });
 
-      if (!response.ok) throw new Error(isEdit ? 'Failed to update service' : 'Failed to create service');
+      if (!response.ok) {
+        let errorMsg = isEdit ? 'Failed to update service' : 'Failed to create service';
+        try {
+          const errData = await response.json();
+          if (errData && errData.message) {
+            errorMsg = errData.message;
+          }
+        } catch (jsonErr) {}
+        throw new Error(errorMsg);
+      }
 
       await fetchCategories(true);
       setSrvModalVisible(false);
     } catch (e) {
-      Alert.alert('Error', e.message);
+      setUiError(e.message);
     } finally {
       setSrvLoading(false);
     }
@@ -294,7 +344,7 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
   const handleToggleCategoryActive = async (cat) => {
     const nextActive = !cat.active;
     if (nextActive && (!cat.services || cat.services.length === 0)) {
-      Alert.alert('Activation Denied', 'A category must have at least 1 service item before it can be activated.');
+      setUiError('Activation Denied: A category must have at least 1 service item before it can be activated.');
       return;
     }
     
@@ -330,12 +380,22 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
         body: data,
       });
 
-      if (!response.ok) throw new Error('Failed to update active state');
+      if (!response.ok) {
+        let errorMsg = 'Failed to update active state';
+        try {
+          const errData = await response.json();
+          if (errData && errData.message) {
+            errorMsg = errData.message;
+          }
+        } catch (jsonErr) {}
+        throw new Error(errorMsg);
+      }
       await fetchCategories(true);
     } catch (e) {
+      console.error("Caught error in handleToggleCategoryActive:", e);
       // Revert if error
       setLocalCategories(categories);
-      Alert.alert('Error', 'Could not update category status: ' + e.message);
+      setUiError(e.message);
     } finally {
       setTogglingCatId(null);
     }
@@ -377,32 +437,54 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
         body: data,
       });
 
-      if (!response.ok) throw new Error('Failed to update active state');
+      if (!response.ok) {
+        let errorMsg = 'Failed to update active state';
+        try {
+          const errData = await response.json();
+          if (errData && errData.message) {
+            errorMsg = errData.message;
+          }
+        } catch (jsonErr) {}
+        throw new Error(errorMsg);
+      }
       await fetchCategories(true);
     } catch (e) {
       // Revert if error
       setLocalCategories(categories);
-      Alert.alert('Error', 'Could not update service status: ' + e.message);
+      setUiError(e.message);
     } finally {
       setTogglingSrvId(null);
     }
   };
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Categories Header */}
-      <View style={styles.tabHeader}>
-        <View>
-          <Text style={styles.tabTitle}>Categories & Subcategories</Text>
-          <Text style={styles.tabSubTitle}>{localCategories.length} main categories</Text>
+    <View style={{ flex: 1, position: 'relative' }}>
+      {uiError && (
+        <View style={styles.errorFloatingBanner}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+            <Text style={{ fontSize: 16, marginRight: 8 }}>⚠️</Text>
+            <Text style={styles.errorBannerText}>{uiError}</Text>
+          </View>
+          <TouchableOpacity onPress={() => setUiError(null)} style={styles.errorCloseBtn}>
+            <Text style={styles.errorCloseText}>✕</Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          style={styles.addCatBtn}
-          onPress={() => handleOpenCatModal()}
-        >
-          <Text style={styles.addCatBtnText}>+ Add Category</Text>
-        </TouchableOpacity>
-      </View>
+      )}
+
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+        {/* Categories Header */}
+        <View style={styles.tabHeader}>
+          <View>
+            <Text style={styles.tabTitle}>Categories & Subcategories</Text>
+            <Text style={styles.tabSubTitle}>{localCategories.length} main categories</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.addCatBtn}
+            onPress={() => handleOpenCatModal()}
+          >
+            <Text style={styles.addCatBtnText}>+ Add Category</Text>
+          </TouchableOpacity>
+        </View>
 
       {localCategories.map((cat) => {
         const isExpanded = expandedCatId === cat.id;
@@ -581,10 +663,22 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{catEditTarget ? 'Edit Category' : 'Add Category'}</Text>
-              <TouchableOpacity onPress={() => setCatModalVisible(false)}>
+              <TouchableOpacity onPress={() => { setCatModalVisible(false); setUiError(null); }}>
                 <Text style={{ fontSize: 20, color: ADMIN_COLORS.textSecondary }}>✕</Text>
               </TouchableOpacity>
             </View>
+
+            {uiError && (
+              <View style={[styles.errorBanner, { marginHorizontal: 20, marginTop: 10, marginBottom: 0 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                  <Text style={{ fontSize: 14, marginRight: 6 }}>⚠️</Text>
+                  <Text style={styles.errorBannerText}>{uiError}</Text>
+                </View>
+                <TouchableOpacity onPress={() => setUiError(null)} style={styles.errorCloseBtn}>
+                  <Text style={styles.errorCloseText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
             <ScrollView style={{ flex: 1, padding: 20 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
               <View style={styles.formGroup}>
@@ -736,10 +830,22 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{srvEditTarget ? 'Edit Service' : 'Add Service'}</Text>
-              <TouchableOpacity onPress={() => setSrvModalVisible(false)}>
+              <TouchableOpacity onPress={() => { setSrvModalVisible(false); setUiError(null); }}>
                 <Text style={{ fontSize: 20, color: ADMIN_COLORS.textSecondary }}>✕</Text>
               </TouchableOpacity>
             </View>
+
+            {uiError && (
+              <View style={[styles.errorBanner, { marginHorizontal: 20, marginTop: 10, marginBottom: 0 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                  <Text style={{ fontSize: 14, marginRight: 6 }}>⚠️</Text>
+                  <Text style={styles.errorBannerText}>{uiError}</Text>
+                </View>
+                <TouchableOpacity onPress={() => setUiError(null)} style={styles.errorCloseBtn}>
+                  <Text style={styles.errorCloseText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
             <ScrollView style={{ flex: 1, padding: 20 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
               <View style={styles.formGroup}>
@@ -872,7 +978,8 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
           </View>
         </View>
       </Modal>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -1185,6 +1292,37 @@ const styles = StyleSheet.create({
   },
   statusPillTextSmall: {
     fontSize: 10,
+    fontWeight: '800',
+  },
+  errorFloatingBanner: {
+    position: 'absolute',
+    top: 20,
+    right: 20,
+    width: 340,
+    maxWidth: '90%',
+    zIndex: 9999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#fef2f2',
+    borderWidth: 1.5,
+    borderColor: '#ef4444',
+    borderRadius: RADIUS.md || 8,
+    padding: 12,
+    ...SHADOW.md,
+  },
+  errorBannerText: {
+    color: '#991b1b',
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
+  errorCloseBtn: {
+    padding: 4,
+  },
+  errorCloseText: {
+    color: '#991b1b',
+    fontSize: 14,
     fontWeight: '800',
   },
 });

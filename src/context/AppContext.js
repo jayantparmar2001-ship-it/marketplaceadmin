@@ -433,9 +433,9 @@ export function AppProvider({ children }) {
     }
   };
 
-  const addCategoryMapping = async (proId, category, subcategory) => {
+  const addCategoryMapping = async (proId, categoryId, serviceItemId) => {
     try {
-      const payload = { category, subcategory };
+      const payload = { categoryId, serviceItemId };
       const response = await fetch(`${API_BASE_URL}/pros/${proId}/categories`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
