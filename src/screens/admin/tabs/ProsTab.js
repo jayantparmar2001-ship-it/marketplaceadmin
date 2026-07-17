@@ -183,41 +183,153 @@ export default function ProsTab() {
   // ===== CATEGORY MAPPING LOGIC =====
   const toggleMapping = async (categoryId, serviceItemId) => {
     if (!selectedPro) return;
-    setMappingActionLoading(true);
 
-    const existingMapping = selectedPro.categoryMappings?.find(
-      m => String(m.categoryId) === String(categoryId) && 
-      (serviceItemId ? String(m.serviceItemId) === String(serviceItemId) : !m.serviceItemId)
-    );
+    // 1. Compute and Apply Optimistic Mappings Update
+    const category = categories.find(c => String(c.id) === String(categoryId));
+    let newMappings = [...(selectedPro.categoryMappings || [])];
 
-    try {
-      if (existingMapping) {
-        // Remove mapping
-        const res = await deleteCategoryMapping(existingMapping.id);
-        if (!res.success) {
-          Alert.alert('Error', res.error || 'Failed to remove mapping');
+    if (serviceItemId === null) {
+      const isCategoryMapped = selectedPro.categoryMappings?.some(
+        m => String(m.categoryId) === String(categoryId) && !m.serviceItemId
+      );
+
+      if (isCategoryMapped) {
+        // Remove parent and all child mappings
+        newMappings = newMappings.filter(m => String(m.categoryId) !== String(categoryId));
+      } else {
+        // Add parent mapping if not present
+        if (!newMappings.some(m => String(m.categoryId) === String(categoryId) && !m.serviceItemId)) {
+          newMappings.push({ categoryId, serviceItemId: null });
+        }
+        // Add all subcategory mappings
+        if (category && category.services) {
+          category.services.forEach(sub => {
+            if (!newMappings.some(m => String(m.categoryId) === String(categoryId) && String(m.serviceItemId) === String(sub.id))) {
+              newMappings.push({ categoryId, serviceItemId: sub.id });
+            }
+          });
+        }
+      }
+    } else {
+      const isCategoryMapped = selectedPro.categoryMappings?.some(
+        m => String(m.categoryId) === String(categoryId) && !m.serviceItemId
+      );
+
+      if (isCategoryMapped) {
+        // Remove parent category mapping
+        newMappings = newMappings.filter(m => !(String(m.categoryId) === String(categoryId) && !m.serviceItemId));
+        // Add all other subcategories
+        if (category && category.services) {
+          category.services.forEach(sub => {
+            if (String(sub.id) !== String(serviceItemId)) {
+              if (!newMappings.some(m => String(m.categoryId) === String(categoryId) && String(m.serviceItemId) === String(sub.id))) {
+                newMappings.push({ categoryId, serviceItemId: sub.id });
+              }
+            }
+          });
         }
       } else {
-        // Add mapping
-        const res = await addCategoryMapping(selectedPro.id, categoryId, serviceItemId);
-        if (!res.success) {
-          Alert.alert('Error', res.error || 'Failed to add mapping');
+        const index = newMappings.findIndex(
+          m => String(m.categoryId) === String(categoryId) && String(m.serviceItemId) === String(serviceItemId)
+        );
+        if (index > -1) {
+          newMappings.splice(index, 1);
+        } else {
+          newMappings.push({ categoryId, serviceItemId });
+        }
+      }
+    }
+
+    // Instantly update UI copy (Optimistic Update)
+    setSelectedPro({ ...selectedPro, categoryMappings: newMappings });
+
+    // 2. Perform background API operations
+    try {
+      if (serviceItemId === null) {
+        const isCategoryMapped = selectedPro.categoryMappings?.some(
+          m => String(m.categoryId) === String(categoryId) && !m.serviceItemId
+        );
+
+        if (isCategoryMapped) {
+          const existingCatMapping = selectedPro.categoryMappings?.find(
+            m => String(m.categoryId) === String(categoryId) && !m.serviceItemId
+          );
+          if (existingCatMapping) {
+            await deleteCategoryMapping(existingCatMapping.id);
+          }
+          if (category && category.services) {
+            for (const sub of category.services) {
+              const existingSubMapping = selectedPro.categoryMappings?.find(
+                m => String(m.categoryId) === String(categoryId) && String(m.serviceItemId) === String(sub.id)
+              );
+              if (existingSubMapping) {
+                await deleteCategoryMapping(existingSubMapping.id);
+              }
+            }
+          }
+        } else {
+          await addCategoryMapping(selectedPro.id, categoryId, null);
+          if (category && category.services) {
+            for (const sub of category.services) {
+              const alreadyMapped = selectedPro.categoryMappings?.some(
+                m => String(m.categoryId) === String(categoryId) && String(m.serviceItemId) === String(sub.id)
+              );
+              if (!alreadyMapped) {
+                await addCategoryMapping(selectedPro.id, categoryId, sub.id);
+              }
+            }
+          }
+        }
+      } else {
+        const isCategoryMapped = selectedPro.categoryMappings?.some(
+          m => String(m.categoryId) === String(categoryId) && !m.serviceItemId
+        );
+
+        if (isCategoryMapped) {
+          const existingCatMapping = selectedPro.categoryMappings?.find(
+            m => String(m.categoryId) === String(categoryId) && !m.serviceItemId
+          );
+          if (existingCatMapping) {
+            await deleteCategoryMapping(existingCatMapping.id);
+          }
+          if (category && category.services) {
+            for (const sub of category.services) {
+              if (String(sub.id) !== String(serviceItemId)) {
+                const alreadyMapped = selectedPro.categoryMappings?.some(
+                  m => String(m.categoryId) === String(categoryId) && String(m.serviceItemId) === String(sub.id)
+                );
+                if (!alreadyMapped) {
+                  await addCategoryMapping(selectedPro.id, categoryId, sub.id);
+                }
+              }
+            }
+          }
+        } else {
+          const existingMapping = selectedPro.categoryMappings?.find(
+            m => String(m.categoryId) === String(categoryId) && 
+            String(m.serviceItemId) === String(serviceItemId)
+          );
+
+          if (existingMapping) {
+            await deleteCategoryMapping(existingMapping.id);
+          } else {
+            await addCategoryMapping(selectedPro.id, categoryId, serviceItemId);
+          }
         }
       }
       
-      // Refetch pro data to get updated mappings
+      // Refetch pro data to ensure mapping IDs are up to date
       const response = await fetch(`${API_BASE_URL}/pros`);
       if (response.ok) {
         const prosData = await response.json();
         setPros(prosData || []);
-        // Update currently selected provider reference
         const updated = prosData.find(p => p.id === selectedPro.id);
-        setSelectedPro(updated);
+        if (updated) {
+          setSelectedPro(updated);
+        }
       }
     } catch (e) {
       console.error(e);
-    } finally {
-      setMappingActionLoading(false);
     }
   };
 
@@ -445,11 +557,7 @@ export default function ProsTab() {
               </TouchableOpacity>
             </View>
 
-            {mappingActionLoading && (
-              <View style={styles.modalOverlayLoading}>
-                <ActivityIndicator size="large" color={ADMIN_COLORS.primary} />
-              </View>
-            )}
+
 
             {/* Checkbox Category Map List */}
             <ScrollView style={styles.scrollList}>
@@ -458,6 +566,7 @@ export default function ProsTab() {
                 const isCategoryMapped = selectedPro?.categoryMappings?.some(
                   m => String(m.categoryId) === String(category.id) && !m.serviceItemId
                 );
+                console.log(`[debug-modal] Category ${category.name} isCategoryMapped: ${isCategoryMapped}`);
 
                 return (
                   <View key={category.id || category.slug} style={styles.categorySection}>
@@ -485,9 +594,10 @@ export default function ProsTab() {
                     <View style={styles.subcategoriesContainer}>
                       {category.services && category.services.length > 0 ? (
                         category.services.map((sub) => {
-                          const isMapped = selectedPro?.categoryMappings?.some(
+                          const isMapped = isCategoryMapped || selectedPro?.categoryMappings?.some(
                             m => String(m.categoryId) === String(category.id) && String(m.serviceItemId) === String(sub.id)
                           );
+                          console.log(`[debug-modal]   Subcategory ${sub.name} isMapped: ${isMapped} (isCategoryMapped: ${isCategoryMapped})`);
 
                           return (
                             <TouchableOpacity
