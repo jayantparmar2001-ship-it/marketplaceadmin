@@ -810,6 +810,23 @@ export function AppProvider({ children }) {
     }
   };
 
+  const updateBookingStatus = async (bookingId, status) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/bookings/${bookingId}/status?status=${status.toUpperCase()}`, {
+        method: 'PATCH',
+      });
+      if (response.ok) {
+        const updated = await response.json();
+        setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: updated.status } : b));
+        return { success: true };
+      }
+      return { success: false, error: 'Failed to update booking status' };
+    } catch (error) {
+      console.error("Failed to update booking status:", error);
+      return { success: false, error: error.message };
+    }
+  };
+
 
 
   const updateProviderProfile = async (proId, profileData) => {
@@ -947,8 +964,14 @@ export function AppProvider({ children }) {
   };
 
   // Helper getters
-  const getUpcomingBookings = () => bookings.filter(b => b.status === 'upcoming' || b.status === 'active' || b.status === 'in_progress');
-  const getPastBookings = () => bookings.filter(b => b.status === 'completed' || b.status === 'cancelled');
+  const getUpcomingBookings = () => bookings.filter(b => {
+    const s = b.status?.toLowerCase();
+    return s === 'upcoming' || s === 'active' || s === 'in_progress';
+  });
+  const getPastBookings = () => bookings.filter(b => {
+    const s = b.status?.toLowerCase();
+    return s === 'completed' || s === 'cancelled';
+  });
 
   return (
     <AppContext.Provider value={{
@@ -958,7 +981,7 @@ export function AppProvider({ children }) {
       registerCustomer,
       fetchAvailableBookings, acceptBooking, fetchBookingById,
       bookings, activeBooking, fetchUserBookings,
-      createBooking, cancelBooking, requestBookingOTP, verifyBookingOTP,
+      createBooking, cancelBooking, updateBookingStatus, requestBookingOTP, verifyBookingOTP,
       startBooking, completeBooking, updateProviderProfile, rateBooking,
       getUpcomingBookings, getPastBookings,
       categories, isCategoriesLoading, fetchCategories,

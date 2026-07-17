@@ -7,6 +7,40 @@ import { useApp } from '../../../context/AppContext';
 import { ADMIN_COLORS, SPACING, RADIUS, SHADOW } from '../../../components/theme';
 import { API_BASE_URL } from '../../../config/env';
 
+const AdminIcon = ({ type, size = 16, color = 'currentColor' }) => {
+  if (Platform.OS === 'web') {
+    if (type === 'add') {
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      );
+    }
+    if (type === 'pencil') {
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+      );
+    }
+    if (type === 'trash') {
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          <line x1="10" y1="11" x2="10" y2="17"></line>
+          <line x1="14" y1="11" x2="14" y2="17"></line>
+        </svg>
+      );
+    }
+  }
+
+  const chars = { add: '+', pencil: '✎', trash: '🗑' };
+  return <Text style={{ fontSize: size, color }}>{chars[type] || ''}</Text>;
+};
+
 export default function ProsTab() {
   const {
     approveProvider, rejectProvider, softDeleteProvider,
@@ -20,6 +54,8 @@ export default function ProsTab() {
   const [tab, setTab] = useState('all'); // 'all' | 'pending'
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [allProsCount, setAllProsCount] = useState(0);
+  const [pendingProsCount, setPendingProsCount] = useState(0);
 
   const [confirmDialog, setConfirmDialog] = useState(null);
 
@@ -39,10 +75,10 @@ export default function ProsTab() {
   const [selectedPro, setSelectedPro] = useState(null);
   const [mappingActionLoading, setMappingActionLoading] = useState(false);
 
-  const fetchPros = async () => {
+  const fetchPros = async (newTab = tab) => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/pros`);
+      const response = await fetch(`${API_BASE_URL}/pros?filter=${newTab}`);
       if (response.ok) {
         const prosData = await response.json();
         setPros(prosData || []);
@@ -54,19 +90,36 @@ export default function ProsTab() {
     }
   };
 
+  const fetchCounts = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/pros`);
+      if (response.ok) {
+        const data = await response.json();
+        const appCount = data.filter((p) => p.isApproved === true || p.verification === 'Verified').length;
+        const penCount = data.filter((p) => p.isApproved !== true && p.verification !== 'Verified' && p.verification !== 'Rejected').length;
+        setAllProsCount(appCount);
+        setPendingProsCount(penCount);
+      }
+    } catch (e) {
+      console.error('Error fetching counts:', e);
+    }
+  };
+
+  const refreshData = async () => {
+    await fetchPros(tab);
+    await fetchCounts();
+  };
+
   useEffect(() => {
-    fetchPros();
+    fetchPros('all');
+    fetchCounts();
     fetchCategories();
   }, []);
-
-  // Group pros
-  const approvedPros = pros.filter((p) => p.isApproved === true || p.verification === 'Verified');
-  const pendingPros = pros.filter((p) => p.isApproved !== true && p.verification !== 'Verified' && p.verification !== 'Rejected');
 
   // Categories list for filtering
   const categoriesList = ['All', ...new Set(pros.map((p) => p.skills).filter(Boolean))];
 
-  const filteredPros = (tab === 'all' ? approvedPros : pendingPros).filter((p) => {
+  const filteredPros = pros.filter((p) => {
     const matchesSearch = p.name?.toLowerCase().includes(search.toLowerCase()) || p.email?.toLowerCase().includes(search.toLowerCase());
     const matchesCategory = categoryFilter === 'All' || p.skills?.includes(categoryFilter);
     return matchesSearch && matchesCategory;
@@ -84,7 +137,7 @@ export default function ProsTab() {
             const res = await approveProvider(id);
             if (res.success) {
               Alert.alert('Success', 'Provider approved and notified!');
-              await fetchPros();
+              await refreshData();
             } else {
               Alert.alert('Error', res.error || 'Failed to approve provider');
             }
@@ -110,7 +163,7 @@ export default function ProsTab() {
             const res = await rejectProvider(id);
             if (res.success) {
               Alert.alert('Success', 'Provider application rejected and deleted.');
-              await fetchPros();
+              await refreshData();
             } else {
               Alert.alert('Error', res.error || 'Failed to reject provider');
             }
@@ -134,7 +187,7 @@ export default function ProsTab() {
           const res = await suspendProvider(id);
           if (res.success) {
             Alert.alert('Success', 'Provider suspended.');
-            fetchPros();
+            refreshData();
           } else {
             Alert.alert('Error', res.error || 'Failed to suspend provider');
           }
@@ -152,7 +205,7 @@ export default function ProsTab() {
           const res = await activateProvider(id);
           if (res.success) {
             Alert.alert('Success', 'Provider activated.');
-            fetchPros();
+            refreshData();
           } else {
             Alert.alert('Error', res.error || 'Failed to activate provider');
           }
@@ -171,7 +224,7 @@ export default function ProsTab() {
           const res = await softDeleteProvider(id);
           if (res.success) {
             Alert.alert('Success', 'Provider deleted.');
-            fetchPros();
+            refreshData();
           } else {
             Alert.alert('Error', res.error || 'Failed to delete provider');
           }
@@ -421,10 +474,10 @@ export default function ProsTab() {
             </TouchableOpacity>
           )}
           <TouchableOpacity
-            style={[styles.actionBtn, styles.deleteBtnSmall]}
+            style={[styles.actionBtn, styles.deleteBtnSmall, { justifyContent: 'center', alignItems: 'center' }]}
             onPress={() => handleSoftDelete(item.id, item.name)}
           >
-            <Text style={styles.deleteBtnTextSmall}>🗑️</Text>
+            <AdminIcon type="trash" size={14} color={ADMIN_COLORS.danger} />
           </TouchableOpacity>
         </View>
       </View>
@@ -451,12 +504,6 @@ export default function ProsTab() {
         </View>
 
         <View style={styles.actionsRow}>
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.mapBtn]}
-            onPress={() => openMappingModal(item)}
-          >
-            <Text style={styles.mapBtnText}>📁 Map Categories</Text>
-          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.actionBtn, styles.approveBtn]}
             onPress={() => handleApprove(item.id, item.name)}
@@ -489,18 +536,24 @@ export default function ProsTab() {
       <View style={styles.tabRow}>
         <TouchableOpacity
           style={[styles.tabBtn, tab === 'all' && styles.tabBtnActive]}
-          onPress={() => setTab('all')}
+          onPress={() => {
+            setTab('all');
+            fetchPros('all');
+          }}
         >
           <Text style={[styles.tabText, tab === 'all' && styles.tabTextActive]}>
-            All Pros ({approvedPros.length})
+            All Pros ({allProsCount})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tabBtn, tab === 'pending' && styles.tabBtnActive]}
-          onPress={() => setTab('pending')}
+          onPress={() => {
+            setTab('pending');
+            fetchPros('pending');
+          }}
         >
           <Text style={[styles.tabText, tab === 'pending' && styles.tabTextActive]}>
-            Approvals ({pendingPros.length})
+            Approvals ({pendingProsCount})
           </Text>
         </TouchableOpacity>
       </View>

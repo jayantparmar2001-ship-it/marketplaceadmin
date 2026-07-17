@@ -18,6 +18,40 @@ const Alert = {
   }
 };
 
+const AdminIcon = ({ type, size = 16, color = 'currentColor' }) => {
+  if (Platform.OS === 'web') {
+    if (type === 'add') {
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      );
+    }
+    if (type === 'pencil') {
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+      );
+    }
+    if (type === 'trash') {
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          <line x1="10" y1="11" x2="10" y2="17"></line>
+          <line x1="14" y1="11" x2="14" y2="17"></line>
+        </svg>
+      );
+    }
+  }
+
+  const chars = { add: '+', pencil: '✎', trash: '🗑' };
+  return <Text style={{ fontSize: size, color }}>{chars[type] || ''}</Text>;
+};
+
 export default function CategoriesTab({ navigation, confirmDeleteCategory, confirmDeleteService }) {
   const { categories = [], fetchCategories } = useApp();
   const [localCategories, setLocalCategories] = useState(categories);
@@ -541,19 +575,19 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
                   style={[styles.actionIconBtn, { backgroundColor: 'rgba(16, 185, 129, 0.1)', borderColor: 'rgba(16, 185, 129, 0.2)' }]}
                   onPress={() => handleOpenSrvModal(null, cat.id)}
                 >
-                  <Text style={{ fontSize: 13 }}>➕</Text>
+                  <AdminIcon type="add" size={18} color="rgb(16, 185, 129)" />
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.actionIconBtn}
                   onPress={() => handleOpenCatModal(cat)}
                 >
-                  <Text style={{ fontSize: 16 }}>✏️</Text>
+                  <AdminIcon type="pencil" size={16} color={ADMIN_COLORS.textPrimary} />
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.actionIconBtn}
                   onPress={() => confirmDeleteCategory(cat)}
                 >
-                  <Text style={{ fontSize: 16 }}>🗑️</Text>
+                  <AdminIcon type="trash" size={16} color={ADMIN_COLORS.danger} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -634,13 +668,13 @@ export default function CategoriesTab({ navigation, confirmDeleteCategory, confi
                           style={styles.actionIconBtnSmall}
                           onPress={() => handleOpenSrvModal(srv, cat.id)}
                         >
-                          <Text style={{ fontSize: 13 }}>✏️</Text>
+                          <AdminIcon type="pencil" size={13} color={ADMIN_COLORS.textPrimary} />
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.actionIconBtnSmall}
                           onPress={() => confirmDeleteService(srv)}
                         >
-                          <Text style={{ fontSize: 13 }}>🗑️</Text>
+                          <AdminIcon type="trash" size={13} color={ADMIN_COLORS.danger} />
                         </TouchableOpacity>
                       </View>
                     </View>

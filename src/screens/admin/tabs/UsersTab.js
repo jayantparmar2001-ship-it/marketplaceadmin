@@ -12,15 +12,16 @@ export default function UsersTab() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [selectedUserBookings, setSelectedUserBookings] = useState([]);
   const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [userReviews, setUserReviews] = useState([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
   const [detailTab, setDetailTab] = useState('bookings'); // 'bookings' | 'payments' | 'reviews'
 
-  // Local state to simulate user status changes (as database doesn't have banned status)
-  const [bannedUserIds, setBannedUserIds] = useState(new Set());
+  const [statusMenuUser, setStatusMenuUser] = useState(null);
 
-  const fetchUsers = async () => {
+  const fetchUsers = async (filter = statusFilter) => {
     setLoading(true);
     try {
-      const usersData = await fetch(`${API_BASE_URL}/auth/users`).then((r) => r.json());
+      const usersData = await fetch(`${API_BASE_URL}/auth/users?status=${filter}`).then((r) => r.json());
       setUsers(usersData || []);
     } catch (e) {
       console.error('Error fetching users:', e);
@@ -30,12 +31,15 @@ export default function UsersTab() {
   };
 
   useEffect(() => {
-    fetchUsers();
+    fetchUsers('All');
   }, []);
 
   const handleSelectUser = async (user) => {
     setSelectedUser(user);
     setBookingsLoading(true);
+    setReviewsLoading(true);
+    
+    // Fetch Bookings
     try {
       const response = await fetch(`${API_BASE_URL}/bookings/user/${user.id}`);
       if (response.ok) {
@@ -50,56 +54,119 @@ export default function UsersTab() {
     } finally {
       setBookingsLoading(false);
     }
-  };
 
-  const toggleBanUser = (userId) => {
-    const next = new Set(bannedUserIds);
-    if (next.has(userId)) {
-      next.delete(userId);
-    } else {
-      next.add(userId);
+    // Fetch Reviews
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/users/${user.id}/reviews`);
+      if (response.ok) {
+        const reviewsData = await response.json();
+        setUserReviews(reviewsData || []);
+      } else {
+        setUserReviews([]);
+      }
+    } catch (e) {
+      console.error('Error fetching user reviews:', e);
+      setUserReviews([]);
+    } finally {
+      setReviewsLoading(false);
     }
-    setBannedUserIds(next);
   };
 
-  const getStatus = (userId) => {
-    return bannedUserIds.has(userId) ? 'Banned' : 'Active';
+  const changeUserStatus = async (userId, newStatus) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/users/${userId}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ status: newStatus.toUpperCase() }),
+      });
+      if (response.ok) {
+        setUsers((prevUsers) =>
+          prevUsers.map((u) => (u.id === userId ? { ...u, status: newStatus.toUpperCase() } : u))
+        );
+        if (selectedUser && selectedUser.id === userId) {
+          setSelectedUser((prev) => ({ ...prev, status: newStatus.toUpperCase() }));
+        }
+      }
+    } catch (e) {
+      console.error('Error updating user status:', e);
+    }
+  };
+
+  const getStatus = (user) => {
+    const raw = user?.status || 'ACTIVE';
+    switch (raw.toUpperCase()) {
+      case 'ACTIVE': return 'Active';
+      case 'BANNED': return 'Banned';
+      case 'DEACTIVATED': return 'Deactivated';
+      case 'DELETED': return 'Deleted';
+      default: return 'Active';
+    }
+  };
+
+  const getStatusBadgeStyles = (status) => {
+    switch (status) {
+      case 'Active':
+        return { bg: 'rgba(16, 185, 129, 0.15)', text: ADMIN_COLORS.accent };
+      case 'Banned':
+        return { bg: 'rgba(244, 63, 94, 0.15)', text: ADMIN_COLORS.danger };
+      case 'Deactivated':
+        return { bg: 'rgba(245, 158, 11, 0.15)', text: '#f59e0b' };
+      case 'Deleted':
+        return { bg: 'rgba(107, 114, 128, 0.15)', text: '#6b7280' };
+      default:
+        return { bg: 'rgba(16, 185, 129, 0.15)', text: ADMIN_COLORS.accent };
+    }
   };
 
   const filteredUsers = users.filter((u) => {
-    const status = getStatus(u.id);
     const matchesSearch =
       (u.name && u.name.toLowerCase().includes(search.toLowerCase())) ||
       (u.email && u.email.toLowerCase().includes(search.toLowerCase())) ||
       (u.phone && u.phone.includes(search));
 
-    const matchesStatus =
-      statusFilter === 'All' ||
-      (statusFilter === 'Active' && status === 'Active') ||
-      (statusFilter === 'Banned' && status === 'Banned');
-
-    return matchesSearch && matchesStatus;
+    return matchesSearch;
   });
 
   const renderUserRow = ({ item }) => {
-    const status = getStatus(item.id);
+    const status = getStatus(item);
+    const badgeStyles = getStatusBadgeStyles(status);
     return (
-      <TouchableOpacity style={styles.row} onPress={() => handleSelectUser(item)}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{item.name?.charAt(0).toUpperCase() || 'U'}</Text>
-        </View>
-        <View style={{ flex: 1, marginLeft: SPACING.md }}>
-          <Text style={styles.name}>{item.name || 'Anonymous User'}</Text>
-          <Text style={styles.email}>{item.email || item.phone}</Text>
-        </View>
-        <View style={styles.statusCol}>
-          <View style={[styles.badge, { backgroundColor: status === 'Active' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.15)' }]}>
-            <Text style={[styles.badgeText, { color: status === 'Active' ? ADMIN_COLORS.accent : ADMIN_COLORS.danger }]}>
+      <View style={styles.row}>
+        <TouchableOpacity style={styles.rowClickArea} onPress={() => handleSelectUser(item)}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{item.name?.charAt(0).toUpperCase() || 'U'}</Text>
+          </View>
+          <View style={{ flex: 1, marginLeft: SPACING.md }}>
+            <Text style={styles.name}>{item.name || 'Anonymous User'}</Text>
+            <Text style={styles.email}>{item.email || item.phone}</Text>
+          </View>
+        </TouchableOpacity>
+        
+        <View style={styles.rightActionsRow}>
+          <View style={[styles.badge, { marginRight: SPACING.sm, backgroundColor: badgeStyles.bg }]}>
+            <Text style={[styles.badgeText, { color: badgeStyles.text }]}>
               {status}
             </Text>
           </View>
+          
+          <TouchableOpacity 
+            style={[
+              styles.actionBanBtn,
+              { backgroundColor: ADMIN_COLORS.bgSoft }
+            ]} 
+            onPress={() => setStatusMenuUser(item)}
+          >
+            <Text style={[
+              styles.actionBanBtnText,
+              { color: ADMIN_COLORS.textSecondary }
+            ]}>
+              Status ⚙️
+            </Text>
+          </TouchableOpacity>
         </View>
-      </TouchableOpacity>
+      </View>
     );
   };
 
@@ -124,11 +191,14 @@ export default function UsersTab() {
           onChangeText={setSearch}
         />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterTabs}>
-          {['All', 'Active', 'Banned'].map((tab) => (
+          {['All', 'Active', 'Banned', 'Deactivated', 'Deleted'].map((tab) => (
             <TouchableOpacity
               key={tab}
               style={[styles.filterTabBtn, statusFilter === tab && styles.filterTabBtnActive]}
-              onPress={() => setStatusFilter(tab)}
+              onPress={() => {
+                setStatusFilter(tab);
+                fetchUsers(tab);
+              }}
             >
               <Text style={[styles.filterTabText, statusFilter === tab && styles.filterTabTextActive]}>
                 {tab}
@@ -191,17 +261,17 @@ export default function UsersTab() {
                   <TouchableOpacity
                     style={[
                       styles.actionBtn,
-                      { backgroundColor: getStatus(selectedUser.id) === 'Active' ? 'rgba(244, 63, 94, 0.1)' : 'rgba(16, 185, 129, 0.1)' },
+                      { backgroundColor: ADMIN_COLORS.bgSoft },
                     ]}
-                    onPress={() => toggleBanUser(selectedUser.id)}
+                    onPress={() => setStatusMenuUser(selectedUser)}
                   >
                     <Text
                       style={{
                         fontWeight: '700',
-                        color: getStatus(selectedUser.id) === 'Active' ? ADMIN_COLORS.danger : ADMIN_COLORS.accent,
+                        color: ADMIN_COLORS.textPrimary,
                       }}
                     >
-                      {getStatus(selectedUser.id) === 'Active' ? '🚫 Suspend User' : '✅ Reactivate User'}
+                      ⚙️ Manage User Status
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -233,7 +303,7 @@ export default function UsersTab() {
                         selectedUserBookings.map((b) => (
                           <View key={b.id} style={styles.bookingItem}>
                             <View>
-                              <Text style={styles.bookingService}>{b.serviceName || b.categoryId || 'Service Job'}</Text>
+                              <Text style={styles.bookingService}>{b.serviceName || b.categoryName || 'Service Job'}</Text>
                               <Text style={styles.bookingDate}>ID: {b.id} • {b.scheduledDate || 'Instant'}</Text>
                             </View>
                             <Text style={styles.bookingPrice}>₹{b.price}</Text>
@@ -258,11 +328,22 @@ export default function UsersTab() {
 
                   {detailTab === 'reviews' && (
                     <View style={{ gap: SPACING.sm }}>
-                      <View style={styles.reviewItem}>
-                        <Text style={styles.reviewStars}>⭐️⭐️⭐️⭐️⭐️ 5.0</Text>
-                        <Text style={styles.reviewText}>"Excellent home cleaning. The provider was very professional and detailed."</Text>
-                        <Text style={styles.reviewAuthor}>To: John Carter (Plumbing)</Text>
-                      </View>
+                      {reviewsLoading ? (
+                        <ActivityIndicator color={ADMIN_COLORS.primary} style={{ marginVertical: 20 }} />
+                      ) : userReviews.length === 0 ? (
+                        <Text style={styles.tabEmpty}>No reviews found</Text>
+                      ) : (
+                        userReviews.map((r) => {
+                          const stars = '⭐'.repeat(r.rating || 5);
+                          return (
+                            <View key={r.id} style={styles.reviewItem}>
+                              <Text style={styles.reviewStars}>{stars} {r.rating}.0</Text>
+                              <Text style={styles.reviewText}>"{r.feedback || 'No feedback left'}"</Text>
+                              <Text style={styles.reviewAuthor}>To: {r.pro?.name || 'Provider'}</Text>
+                            </View>
+                          );
+                        })
+                      )}
                     </View>
                   )}
                 </View>
@@ -271,14 +352,124 @@ export default function UsersTab() {
           </View>
         </View>
       </Modal>
+
+      {/* Status Selection Menu Modal */}
+      <Modal
+        visible={!!statusMenuUser}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setStatusMenuUser(null)}
+      >
+        <View style={styles.menuOverlay}>
+          <View style={styles.menuContent}>
+            <Text style={styles.menuTitle}>Change Status for {statusMenuUser?.name || 'User'}</Text>
+            
+            {['Active', 'Banned', 'Deactivated', 'Deleted'].map((status) => {
+              const currentStatus = getStatus(statusMenuUser);
+              const isCurrent = currentStatus === status;
+              return (
+                <TouchableOpacity
+                  key={status}
+                  style={[styles.menuItem, isCurrent && styles.menuItemActive]}
+                  onPress={() => {
+                    changeUserStatus(statusMenuUser.id, status);
+                    setStatusMenuUser(null);
+                  }}
+                >
+                  <Text style={[styles.menuItemText, isCurrent && styles.menuItemTextActive]}>
+                    {status} {isCurrent && '✓'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+            
+            <TouchableOpacity style={styles.menuCancelBtn} onPress={() => setStatusMenuUser(null)}>
+              <Text style={styles.menuCancelBtnText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  rowClickArea: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  rightActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: SPACING.md,
+  },
+  actionBanBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  actionBanBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
   container: {
     flex: 1,
     backgroundColor: ADMIN_COLORS.bg,
+  },
+  menuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  menuContent: {
+    backgroundColor: ADMIN_COLORS.bgCard,
+    padding: SPACING.lg,
+    borderRadius: RADIUS.md,
+    width: '80%',
+    maxWidth: 320,
+    borderWidth: 1,
+    borderColor: ADMIN_COLORS.border,
+    ...SHADOW.md,
+  },
+  menuTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: ADMIN_COLORS.textPrimary,
+    marginBottom: SPACING.md,
+    textAlign: 'center',
+  },
+  menuItem: {
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: ADMIN_COLORS.border + '20',
+    alignItems: 'center',
+  },
+  menuItemActive: {
+    backgroundColor: ADMIN_COLORS.primaryLight,
+  },
+  menuItemText: {
+    fontSize: 14,
+    color: ADMIN_COLORS.textSecondary,
+    fontWeight: '600',
+  },
+  menuItemTextActive: {
+    color: ADMIN_COLORS.primary,
+  },
+  menuCancelBtn: {
+    marginTop: SPACING.md,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    backgroundColor: ADMIN_COLORS.bgSoft,
+    borderRadius: RADIUS.sm,
+  },
+  menuCancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: ADMIN_COLORS.textMuted,
   },
   filterRow: {
     paddingVertical: SPACING.sm,

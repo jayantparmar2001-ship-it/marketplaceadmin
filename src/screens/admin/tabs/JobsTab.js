@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Modal, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Modal, ScrollView, Alert, ActivityIndicator, Platform } from 'react-native';
 import { useApp } from '../../../context/AppContext';
 import { ADMIN_COLORS, SPACING, RADIUS, SHADOW } from '../../../components/theme';
 import { API_BASE_URL } from '../../../config/env';
 
 export default function JobsTab() {
-  const { cancelBooking, completeBooking } = useApp();
+  const { cancelBooking, completeBooking, updateBookingStatus } = useApp();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(false);
   const [viewMode, setViewMode] = useState('board'); // 'board' | 'list'
@@ -31,6 +31,66 @@ export default function JobsTab() {
   useEffect(() => {
     fetchBookings();
   }, []);
+
+  const handleDragStart = (e, jobId) => {
+    if (e.dataTransfer) {
+      e.dataTransfer.setData("text/plain", jobId.toString());
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = async (e, columnKey) => {
+    e.preventDefault();
+    if (!e.dataTransfer) return;
+    const jobIdStr = e.dataTransfer.getData("text/plain");
+    if (!jobIdStr) return;
+    const bookingId = parseInt(jobIdStr, 10);
+    if (isNaN(bookingId)) return;
+
+    let targetStatus = '';
+    if (columnKey === 'pending') {
+      targetStatus = 'searching';
+    } else if (columnKey === 'active') {
+      targetStatus = 'in_progress';
+    } else if (columnKey === 'completed') {
+      targetStatus = 'completed';
+    } else if (columnKey === 'cancelled') {
+      targetStatus = 'cancelled';
+    }
+
+    if (!targetStatus) return;
+
+    setLoading(true);
+    try {
+      if (targetStatus === 'cancelled') {
+        await cancelBooking(bookingId);
+        Alert.alert('Success', `Booking ${bookingId} cancelled.`);
+      } else if (targetStatus === 'completed') {
+        const res = await completeBooking(bookingId);
+        if (res.success) {
+          Alert.alert('Success', `Booking ${bookingId} marked as completed.`);
+        } else {
+          Alert.alert('Error', res.error || 'Failed to complete job');
+        }
+      } else {
+        const res = await updateBookingStatus(bookingId, targetStatus);
+        if (res.success) {
+          Alert.alert('Success', `Booking ${bookingId} status updated to ${targetStatus}.`);
+        } else {
+          Alert.alert('Error', res.error || 'Failed to update status');
+        }
+      }
+      fetchBookings();
+    } catch (err) {
+      console.error('Error updating booking status via drag & drop:', err);
+      Alert.alert('Error', err.message || 'Error updating status');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Group bookings into columns
   const getColumnData = (columnKey) => {
@@ -95,6 +155,44 @@ export default function JobsTab() {
   };
 
   const renderJobCard = (item) => {
+    if (Platform.OS === 'web') {
+      return (
+        <div
+          key={item.id}
+          style={{
+            backgroundColor: ADMIN_COLORS.bgCard,
+            borderRadius: RADIUS.sm,
+            padding: SPACING.sm,
+            borderWidth: 1,
+            borderStyle: 'solid',
+            borderColor: ADMIN_COLORS.border + '80',
+            cursor: 'grab',
+            marginBottom: SPACING.sm,
+            boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+            userSelect: 'none',
+          }}
+          draggable={true}
+          onDragStart={(e) => handleDragStart(e, item.id)}
+          onClick={() => {
+            setSelectedJob(item);
+            setNewStatus(item.status);
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 11, fontWeight: '700', color: ADMIN_COLORS.textMuted }}>ID: {item.id}</span>
+            <span style={{ fontSize: 14 }}>{item.categoryIcon || '🔧'}</span>
+          </div>
+          <div style={{ fontSize: 13, fontWeight: '700', color: ADMIN_COLORS.textPrimary, marginBottom: 4 }}>{item.serviceName || item.categoryId}</div>
+          <div style={{ fontSize: 11, color: ADMIN_COLORS.textSecondary, marginTop: 2 }}>👤 Cust: {item.user?.name || 'Customer'}</div>
+          <div style={{ fontSize: 11, color: ADMIN_COLORS.textSecondary, marginTop: 2 }}>💼 Pro: {item.pro?.name || 'Searching...'}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.sm, borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: ADMIN_COLORS.border + '30', paddingTop: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: '800', color: ADMIN_COLORS.textPrimary }}>₹{item.price}</span>
+            <span style={{ fontSize: 10, color: ADMIN_COLORS.textMuted }}>{item.scheduledDate || 'Instant'}</span>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <TouchableOpacity
         key={item.id}
@@ -215,8 +313,57 @@ export default function JobsTab() {
           <View style={styles.boardContainer}>
             {columns.map((col) => {
               const colJobs = getColumnData(col.key);
+              if (Platform.OS === 'web') {
+                return (
+                  <div
+                    key={col.key}
+                    style={{
+                      width: 250,
+                      backgroundColor: ADMIN_COLORS.bgSoft,
+                      borderRadius: RADIUS.md,
+                      padding: SPACING.sm,
+                      borderWidth: 1,
+                      borderStyle: 'solid',
+                      borderColor: ADMIN_COLORS.border,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      marginRight: SPACING.md,
+                    }}
+                    onDragOver={handleDragOver}
+                    onDrop={(e) => handleDrop(e, col.key)}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.sm, paddingLeft: 4, paddingRight: 4 }}>
+                      <span style={{ fontSize: 14, fontWeight: '800', color: ADMIN_COLORS.textPrimary }}>{col.title}</span>
+                      <div style={{ 
+                        padding: '2px 8px', 
+                        borderRadius: 10, 
+                        minWidth: 20, 
+                        display: 'flex', 
+                        justifyContent: 'center', 
+                        alignItems: 'center', 
+                        backgroundColor: col.key === 'completed' ? ADMIN_COLORS.accent : col.color 
+                      }}>
+                        <span style={{ fontSize: 10, fontWeight: '900', color: '#fff', lineHeight: 1 }}>{colJobs.length}</span>
+                      </div>
+                    </div>
+                    <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: SPACING.sm, minHeight: 400 }}>
+                      {colJobs.length === 0 ? (
+                        <div style={{ textAlign: 'center', color: ADMIN_COLORS.textMuted, fontSize: 12, marginTop: 20 }}>No jobs</div>
+                      ) : (
+                        colJobs.map(renderJobCard)
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
-                <View key={col.key} style={styles.kanbanColumn}>
+                <View
+                  key={col.key}
+                  style={styles.kanbanColumn}
+                  onDragOver={handleDragOver}
+                  onDrop={(e) => handleDrop(e, col.key)}
+                >
                   <View style={styles.columnHeader}>
                     <Text style={styles.columnTitle}>{col.title}</Text>
                     <View style={[styles.countBadge, { backgroundColor: col.key === 'completed' ? ADMIN_COLORS.accent : col.color }]}>
@@ -397,6 +544,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: ADMIN_COLORS.border + '80',
     ...SHADOW.sm,
+    ...Platform.select({
+      web: {
+        cursor: 'grab',
+      },
+    }),
   },
   cardHeader: {
     flexDirection: 'row',

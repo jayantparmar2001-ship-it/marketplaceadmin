@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, ScrollView,
-  TouchableOpacity, Alert, Modal, Image
+  TouchableOpacity, Alert, Modal, Image, ActivityIndicator
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useApp } from '../../context/AppContext';
@@ -16,9 +16,10 @@ import CategoriesTab from './tabs/CategoriesTab';
 import SupportTab from './tabs/SupportTab';
 
 export default function AdminDashboardScreen({ route, navigation }) {
-  const { deleteCategory, deleteService } = useApp();
+  const { deleteCategory, deleteService, currentUser } = useApp();
 
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'users' | 'pros' | 'jobs' | 'categories' | 'support'
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
   // Modals for Categories deletion
   const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
@@ -27,12 +28,33 @@ export default function AdminDashboardScreen({ route, navigation }) {
   // Notifications and profile dropdowns
   const [notifVisible, setNotifVisible] = useState(false);
   const [profileVisible, setProfileVisible] = useState(false);
+  const [accountModalVisible, setAccountModalVisible] = useState(false);
+
+  const handleTabChange = async (tabId) => {
+    setActiveTab(tabId);
+    try {
+      await AsyncStorage.setItem('@adminActiveTab', tabId);
+    } catch (e) {
+      console.error('Error saving active tab:', e);
+    }
+  };
 
   useEffect(() => {
     const checkAuth = async () => {
-      const logged = await AsyncStorage.getItem('@adminLoggedIn');
-      if (logged !== 'true') {
-        navigation.replace('AdminLogin');
+      try {
+        const logged = await AsyncStorage.getItem('@adminLoggedIn');
+        if (logged !== 'true') {
+          navigation.replace('AdminLogin');
+        } else {
+          const storedTab = await AsyncStorage.getItem('@adminActiveTab');
+          if (storedTab) {
+            setActiveTab(storedTab);
+          }
+        }
+      } catch (e) {
+        console.error('Error during checkAuth:', e);
+      } finally {
+        setCheckingAuth(false);
       }
     };
     checkAuth();
@@ -57,6 +79,14 @@ export default function AdminDashboardScreen({ route, navigation }) {
     { id: 'support', label: 'Support', icon: '💬' },
   ];
 
+  if (checkingAuth) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: ADMIN_COLORS.bgSoft }}>
+        <ActivityIndicator size="large" color={ADMIN_COLORS.primary} />
+      </View>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.mainRow}>
@@ -79,7 +109,7 @@ export default function AdminDashboardScreen({ route, navigation }) {
                 <TouchableOpacity
                   key={t.id}
                   style={[styles.sidebarTabBtn, isActive && styles.sidebarTabBtnActive]}
-                  onPress={() => setActiveTab(t.id)}
+                  onPress={() => handleTabChange(t.id)}
                 >
                   <Text style={[styles.sidebarTabIcon, isActive && styles.sidebarTabIconActive]}>
                     {t.icon}
@@ -110,9 +140,9 @@ export default function AdminDashboardScreen({ route, navigation }) {
               </TouchableOpacity>
               
               <TouchableOpacity onPress={() => setProfileVisible(true)} style={styles.profileBtn}>
-                <Image source={{ uri: 'https://i.pravatar.cc/150?img=12' }} style={styles.profileAvatar} />
+                <Image source={{ uri: 'https://cdn-icons-png.flaticon.com/512/149/149071.png' }} style={styles.profileAvatar} />
                 <View style={styles.profileTextWrapper}>
-                  <Text style={styles.profileName}>Alex Morgan</Text>
+                  <Text style={styles.profileName}>Admin</Text>
                   <Text style={styles.profileRole}>Super Admin</Text>
                 </View>
                 <Text style={styles.dropdownArrow}>▼</Text>
@@ -205,12 +235,12 @@ export default function AdminDashboardScreen({ route, navigation }) {
       <Modal visible={profileVisible} transparent animationType="fade" onRequestClose={() => setProfileVisible(false)}>
         <TouchableOpacity style={styles.modalBackdrop} onPress={() => setProfileVisible(false)}>
           <View style={[styles.dropdownBox, { right: 10, top: 60 }]}>
-            <Text style={styles.dropdownHeader}>Alex Morgan</Text>
+            <Text style={styles.dropdownHeader}>Admin</Text>
             <View style={styles.dropdownDivider} />
             <TouchableOpacity
               onPress={() => {
                 setProfileVisible(false);
-                navigation.navigate('MainTabs', { screen: 'Profile' });
+                setAccountModalVisible(true);
               }}
             >
               <Text style={styles.dropdownMsg}>👤 My Account</Text>
@@ -218,12 +248,64 @@ export default function AdminDashboardScreen({ route, navigation }) {
             <TouchableOpacity onPress={async () => {
               setProfileVisible(false);
               await AsyncStorage.removeItem('@adminLoggedIn');
+              await AsyncStorage.removeItem('@adminActiveTab');
               navigation.replace('AdminLogin');
             }}>
               <Text style={[styles.dropdownMsg, { color: ADMIN_COLORS.danger }]}>🚪 Logout</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
+      </Modal>
+      {/* Admin Profile Details Modal */}
+      <Modal
+        visible={accountModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setAccountModalVisible(false)}
+      >
+        <View style={styles.confirmOverlay}>
+          <View style={styles.accountModalBox}>
+            <View style={styles.accountModalHeader}>
+              <Text style={styles.accountModalTitle}>Admin Account Details</Text>
+              <TouchableOpacity onPress={() => setAccountModalVisible(false)} style={styles.closeModalBtn}>
+                <Text style={{ fontSize: 18, color: ADMIN_COLORS.textMuted }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.accountProfileSection}>
+              <View style={styles.largeAvatar}>
+                <Text style={styles.largeAvatarText}>A</Text>
+              </View>
+              <Text style={styles.accountName}>Admin</Text>
+              <View style={styles.roleBadge}>
+                <Text style={styles.roleBadgeText}>System Administrator</Text>
+              </View>
+            </View>
+
+            <View style={styles.accountDetailsList}>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Email Address</Text>
+                <Text style={styles.detailValue}>{currentUser?.email || 'admin@gharseva.com'}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Account Type</Text>
+                <Text style={styles.detailValue}>Super Admin</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Database Status</Text>
+                <Text style={[styles.detailValue, { color: ADMIN_COLORS.accent, fontWeight: '700' }]}>ACTIVE</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>System Role</Text>
+                <Text style={styles.detailValue}>Full Access Policies (Read/Write/Delete)</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity style={styles.accountCloseBtn} onPress={() => setAccountModalVisible(false)}>
+              <Text style={styles.accountCloseBtnText}>Close Details</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -482,5 +564,101 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: ADMIN_COLORS.textSecondary,
     paddingVertical: 6,
+  },
+  accountModalBox: {
+    width: '90%',
+    maxWidth: 400,
+    backgroundColor: ADMIN_COLORS.bgCard,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: ADMIN_COLORS.border,
+    ...SHADOW.lg,
+  },
+  accountModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: ADMIN_COLORS.border,
+    paddingBottom: SPACING.sm,
+  },
+  accountModalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: ADMIN_COLORS.textPrimary,
+  },
+  closeModalBtn: {
+    padding: 4,
+  },
+  accountProfileSection: {
+    alignItems: 'center',
+    marginVertical: SPACING.md,
+  },
+  largeAvatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: ADMIN_COLORS.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: SPACING.sm,
+  },
+  largeAvatarText: {
+    color: '#fff',
+    fontSize: 28,
+    fontWeight: '850',
+  },
+  accountName: {
+    fontSize: 18,
+    fontWeight: '850',
+    color: ADMIN_COLORS.textPrimary,
+    marginBottom: 4,
+  },
+  roleBadge: {
+    backgroundColor: ADMIN_COLORS.primaryLight,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+  },
+  roleBadgeText: {
+    fontSize: 11,
+    color: ADMIN_COLORS.primary,
+    fontWeight: '700',
+  },
+  accountDetailsList: {
+    gap: 12,
+    marginVertical: SPACING.md,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: ADMIN_COLORS.border + '30',
+    paddingBottom: 8,
+  },
+  detailLabel: {
+    fontSize: 12,
+    color: ADMIN_COLORS.textMuted,
+    fontWeight: '600',
+  },
+  detailValue: {
+    fontSize: 13,
+    color: ADMIN_COLORS.textPrimary,
+    fontWeight: '600',
+  },
+  accountCloseBtn: {
+    backgroundColor: ADMIN_COLORS.primary,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    marginTop: SPACING.md,
+  },
+  accountCloseBtnText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 13,
   },
 });
